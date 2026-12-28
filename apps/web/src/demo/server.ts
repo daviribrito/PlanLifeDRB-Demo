@@ -35,7 +35,7 @@ import { seedDemo } from './seed';
 (globalThis as { Buffer?: unknown }).Buffer = Buffer;
 
 /** Nome do banco no IndexedDB. Mudou o formato dos dados de exemplo? Suba a versão. */
-const DB_NAME = 'planlifedrb-demo-v1';
+const DB_NAME = 'planlifedrb-demo-v2';
 export const DEMO_EMAIL = 'visitante@demo.planlife';
 export const DEMO_USER_ID = '00000000-0000-4000-8000-00000000d3e0';
 
@@ -210,14 +210,16 @@ async function openDatabase(config: AppConfig): Promise<PGliteDatabase> {
   const browser = typeof indexedDB !== 'undefined';
   if (browser) {
     const stored = new PGliteDatabase('planlifedrb', `idb://${DB_NAME}`, { relaxedDurability: true });
-    const exists = await stored.get<{ t: string | null }>(`SELECT to_regclass('planlifedrb.perfis')::text AS t`);
-    if (exists?.t) return stored;
+    // Só vale um banco com os dados de exemplo completos (a marca é gravada no fim do seed).
+    const done = await stored.get<{ t: string | null }>(`SELECT to_regclass('public.demo_seed')::text AS t`);
+    if (done?.t) return stored;
     await stored.close();
     await resetDemo();
   }
   const mem = new PGliteDatabase('planlifedrb');
   await migrate(mem);
   await seedDemo(mem, makeServices(mem, config).services, DEMO_USER_ID, DEMO_EMAIL);
+  await mem.exec(`CREATE TABLE public.demo_seed (feito_em timestamptz NOT NULL DEFAULT now()); INSERT INTO public.demo_seed DEFAULT VALUES;`);
   if (!browser) return mem;
   const dump = await mem.raw.dumpDataDir('none');
   await mem.close();
