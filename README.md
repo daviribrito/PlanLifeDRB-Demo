@@ -2,7 +2,9 @@
 
 Sistema pessoal de organização: **Início** com o resumo do dia, **Rotina** (agenda com recorrência e planos de estudo), **Hábitos** (metas, sequências e mapa de calor), **Finanças** (contas, lançamentos, orçamento e metas) e **Avisos**. Na versão completa também tem **Cofre de senhas** (senha mestre + 2FA) e um **assistente de IA** que cria rotinas e planos a partir de uma conversa.
 
-**Demonstração:** roda inteira no navegador, sem servidor, banco na nuvem nem cadastro (veja [Demonstração](#demonstração)).
+**Demonstração ao vivo:** https://daviribrito.github.io/PlanLifeDRB-Demo/
+
+Roda inteira no navegador, sem servidor, banco na nuvem nem cadastro: é só clicar em **Entrar na demonstração**. O Cofre abre com a palavra mestre `cofre-demo-2026` e o código 2FA `123456` (as senhas guardadas são inventadas). Mais detalhes em [Demonstração](#demonstração).
 
 ## Stack
 
