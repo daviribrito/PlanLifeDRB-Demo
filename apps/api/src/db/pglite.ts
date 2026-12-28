@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite, type PGliteOptions } from '@electric-sql/pglite';
 import type { Database, JwtClaims, Params } from './types.js';
 import { normalizeParams, PG_OID } from './types.js';
 import { DEFAULT_SCHEMA, sqlForSchema } from './schema.js';
@@ -89,13 +89,14 @@ export class PGliteDatabase implements Database {
   /**
    * schema: schema do app neste ambiente (ADR 0007); as consultas escritas com `planlifedrb.` são reescritas para ele.
    * dataDir: onde o PGlite guarda os dados (ex.: `idb://nome` no IndexedDB do navegador, usado pela demonstração).
-   * Sem ele, o banco fica só na memória (testes).
+   * Sem ele, o banco fica só na memória (testes). options: opções do PGlite (ex.: `loadDataDir`).
    */
   constructor(
     readonly schema: string = DEFAULT_SCHEMA,
     dataDir?: string,
+    options?: PGliteOptions,
   ) {
-    this.raw = new PGlite(dataDir);
+    this.raw = new PGlite(dataDir, options);
   }
 
   private currentTx(): PGliteTx | undefined {

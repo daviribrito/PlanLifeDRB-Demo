@@ -10,7 +10,7 @@
  *   senhas inventadas; a cifra (AES-256-GCM) e o scrypt rodam no navegador (shims/crypto.ts).
  * - Desligado na demo: assistente de IA e voz, chaves de API, OAuth e MCP.
  */
-import { Buffer } from 'buffer';
+import { Buffer } from './shims/buffer';
 import { ZodError } from 'zod';
 import type { AppConfig } from '../../../api/src/config';
 import type { AppContext } from '../../../api/src/context';
@@ -31,7 +31,8 @@ import { type Release, versionRoutes } from '../../../api/src/modules/system/rel
 import { createServices, type Services } from '../../../api/src/services';
 import { seedDemo } from './seed';
 
-(globalThis as { Buffer?: unknown }).Buffer ??= Buffer;
+// No navegador não há Buffer: o código da API usa este (com base64url). Nos testes (Node) é trocado pelo mesmo, de propósito.
+(globalThis as { Buffer?: unknown }).Buffer = Buffer;
 
 /** Nome do banco no IndexedDB. Mudou o formato dos dados de exemplo? Suba a versão. */
 const DB_NAME = 'planlifedrb-demo-v1';
@@ -186,25 +187,48 @@ function demoConfig(): AppConfig {
 }
 
 async function migrate(db: PGliteDatabase) {
-  const exists = await db.get<{ t: string | null }>(`SELECT to_regclass('planlifedrb.perfis')::text AS t`);
-  if (exists?.t) return false;
   const files = Object.keys(SQL_FILES);
   const emulation = files.find((f) => f.endsWith('supabase-emulation.sql'))!;
   await db.exec(SQL_FILES[emulation]!);
   for (const f of files.filter((x) => x.includes('/migrations/')).sort()) await db.exec(SQL_FILES[f]!);
-  return true;
 }
 
-async function boot(): Promise<Backend> {
-  // No navegador, IndexedDB; nos testes (Node), só memória.
-  const db = new PGliteDatabase('planlifedrb', typeof indexedDB === 'undefined' ? undefined : `idb://${DB_NAME}`);
-  const fresh = await migrate(db);
-  const config = demoConfig();
+/** Contexto da API sobre um banco: os mesmos serviços do servidor. */
+function makeServices(db: PGliteDatabase, config: AppConfig) {
   const ctx: AppContext = { config, adb: db, clock: { now: () => new Date() }, fetch: globalThis.fetch.bind(globalThis) };
   // Sem Supabase Auth: a "senha de login" da demo é fixa (só o reset do Cofre a pede).
   const services = createServices(ctx, { loginPasswordVerifier: { verify: async (_u, _e, password) => password === DEMO_VAULT.login } });
+  return { ctx, services };
+}
+
+/**
+ * Abre o banco da demo. Na primeira visita, as migrations e os dados de exemplo rodam num banco em memória
+ * (rápido) e o resultado vai de uma vez para o IndexedDB; gravar centenas de transações direto no IndexedDB
+ * levaria minutos. Nos testes (Node, sem IndexedDB), fica tudo em memória.
+ */
+async function openDatabase(config: AppConfig): Promise<PGliteDatabase> {
+  const browser = typeof indexedDB !== 'undefined';
+  if (browser) {
+    const stored = new PGliteDatabase('planlifedrb', `idb://${DB_NAME}`, { relaxedDurability: true });
+    const exists = await stored.get<{ t: string | null }>(`SELECT to_regclass('planlifedrb.perfis')::text AS t`);
+    if (exists?.t) return stored;
+    await stored.close();
+    await resetDemo();
+  }
+  const mem = new PGliteDatabase('planlifedrb');
+  await migrate(mem);
+  await seedDemo(mem, makeServices(mem, config).services, DEMO_USER_ID, DEMO_EMAIL);
+  if (!browser) return mem;
+  const dump = await mem.raw.dumpDataDir('none');
+  await mem.close();
+  return new PGliteDatabase('planlifedrb', `idb://${DB_NAME}`, { loadDataDir: dump, relaxedDurability: true });
+}
+
+async function boot(): Promise<Backend> {
+  const config = demoConfig();
+  const db = await openDatabase(config);
+  const { ctx, services } = makeServices(db, config);
   const claims: JwtClaims = { sub: DEMO_USER_ID, email: DEMO_EMAIL, app_metadata: { allowed_apps: ['planlifedrb'] } };
-  if (fresh) await seedDemo(db, services, DEMO_USER_ID, DEMO_EMAIL);
 
   const profile = await services.auth.getProfile(DEMO_USER_ID, DEMO_EMAIL);
   const user = { id: DEMO_USER_ID, email: DEMO_EMAIL, name: profile.name, timezone: profile.timezone, homeLayout: profile.homeLayout };

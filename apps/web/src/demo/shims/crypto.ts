@@ -2,7 +2,7 @@
  * Substituto de `node:crypto` na demonstração (só no navegador). Cobre o que a API usa: UUID, bytes
  * aleatórios, hashes/HMAC síncronos e, para o Cofre, AES-256-GCM e scrypt (implementações @noble).
  */
-import { Buffer } from 'buffer';
+import { Buffer } from './buffer';
 import { gcm } from '@noble/ciphers/aes';
 import { hmac } from '@noble/hashes/hmac';
 import { scryptAsync } from '@noble/hashes/scrypt';
@@ -85,6 +85,8 @@ function assertGcm(alg: string) {
   if (alg !== 'aes-256-gcm') throw new Error(`Cifra indisponível na demonstração: ${alg}`);
 }
 
+type Buf = ReturnType<typeof Buffer.from>;
+
 const concat = (parts: Uint8Array[]) => Buffer.concat(parts.map((p) => Buffer.from(p)));
 
 /** AES-256-GCM no formato da API do Node: junta os pedaços e cifra no `final()` (os textos são pequenos). */
@@ -92,7 +94,7 @@ export function createCipheriv(alg: string, key: Uint8Array, iv: Uint8Array) {
   assertGcm(alg);
   const chunks: Uint8Array[] = [];
   let aad: Uint8Array | undefined;
-  let tag: Buffer | undefined;
+  let tag: Buf | undefined;
   return {
     setAAD(a: Uint8Array) {
       aad = a;
@@ -143,7 +145,7 @@ export function scrypt(
   salt: Data,
   keyLen: number,
   opts: { N: number; r: number; p: number },
-  cb: (err: Error | null, key: Buffer) => void,
+  cb: (err: Error | null, key: Buf) => void,
 ) {
   scryptAsync(bytes(secret), bytes(salt), { N: opts.N, r: opts.r, p: opts.p, dkLen: keyLen }).then(
     (k) => cb(null, Buffer.from(k)),
